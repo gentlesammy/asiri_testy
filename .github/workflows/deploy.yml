@@ -1,0 +1,50 @@
+name: Deploy to Shared Hosting
+
+on:
+    push:
+       branches:
+         - main  # or master, depending on your default branch
+jobs:
+    deploy:
+        runs-on: ubuntu-latest
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@v3
+
+
+            - name: Setup PHP
+              uses: shivammathur/setup-php@v2
+              with:
+                php-version: '8.3'  # Match your shared hosting PHP version
+                extensions: mbstring, bcmath, xml, curl, zip
+                tools: composer:v2
+
+            -  name: Install dependencies
+               run: composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
+
+            - name: Setup SSH
+              run: |
+                mkdir -p ~/.ssh
+                echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_rsa
+                chmod 600 ~/.ssh/id_rsa
+                echo "${{ secrets.SSH_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+                chmod 644 ~/.ssh/known_hosts
+
+            - name: Deploy to Shared Hosting
+              run: |
+                ssh -p ${{ secrets.SSH_PORT }} ${{ secrets.SSH_USERNAME }}@${{ secrets.SSH_HOST }} << 'ENDSSH'
+                cd /home/seshtmmb/asiri.sesha.website
+                git pull origin main
+                composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
+                php artisan config:cache
+                php artisan route:cache
+                php artisan view:cache
+                php artisan migrate --force
+                chmod -R 775 storage bootstrap/cache
+                echo "Deployment successful!"
+                ENDSSH
+
+            - name: Cleanup
+              run: |
+                rm -rf ~/.ssh/id_rsa
+            
