@@ -1,130 +1,68 @@
-name: Deploy Laravel 12 to cPanel
+name: Deploy to Shared Hosting via FTP
 
 on:
-  push:
-    branches:
-      - main
-  workflow_dispatch:
-
+   push:
+       branches:
+         - ftp_master  # or master, depending on your default branch
 jobs:
-  deploy:
-    runs-on: ubuntu-latest
-    
-    steps:
-      - name: 📥 Checkout code
-        uses: actions/checkout@v4
+     deploy:
+       name: Deploy to Shared Hosting
+       runs-on: ubuntu-latest
+       
+       steps:
+         - name: Checkout code
+           uses: actions/checkout@v3
 
-      - name: 🔐 Setup SSH
-        env:
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
-        run: |
-          mkdir -p ~/.ssh
-          chmod 700 ~/.ssh
-          echo "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -p ${{ secrets.SSH_PORT }} -H ${{ secrets.SSH_HOST }} >> ~/.ssh/known_hosts 2>/dev/null
-          chmod 644 ~/.ssh/known_hosts
+         - name: Setup PHP
+           uses: shivammathur/setup-php@v2
+           with:
+             php-version: '8.4'  # Match your shared hosting PHP version
+             extensions: mbstring, bcmath, xml, curl, zip, pdo, mysql
+             tools: composer:v2
 
-      - name: 🧪 Test SSH Connection
-        run: |
-          ssh -i ~/.ssh/deploy_key \
-              -p ${{ secrets.SSH_PORT }} \
-              -o StrictHostKeyChecking=no \
-              ${{ secrets.SSH_USERNAME }}@${{ secrets.SSH_HOST }} \
-              "echo '✅ SSH Connection successful!' && ls -la ~/asiri.sesha.website"
-
-      - name: 🚀 Deploy Application
-        run: |
-          ssh -i ~/.ssh/deploy_key \
-              -p ${{ secrets.SSH_PORT }} \
-              -o StrictHostKeyChecking=no \
-              -T ${{ secrets.SSH_USERNAME }}@${{ secrets.SSH_HOST }} << 'ENDSSH'
-            set -e
-            cd ~/asiri.sesha.website
-            
-            echo "======================================"
-            echo "🚀 Starting Laravel 12 Deployment"
-            echo "======================================"
-            echo ""
-            
-            echo "📦 Pulling latest code..."
-            git pull origin main
-            
-            echo ""
-            echo "🔧 Installing Composer dependencies..."
-            composer install --no-dev --optimize-autoloader --no-interaction --prefer-dist
-            
-            echo ""
-            echo "📝 Installing NPM dependencies..."
-            npm install --production
-            
-            echo ""
-            echo "🎨 Building Livewire & Vite assets..."
+         - name: Install Composer dependencies
+           run: composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
+         - name: Use Node.js 22.17
+           uses: actions/setup-node@v2
+           with:
+            node-version: '16'
+         - name: 🔨 Build Project
+           run: |
+            npm install
             npm run build
-            
-            echo ""
-            echo "🗄️  Running migrations..."
-            php artisan migrate --force
-            
-            echo ""
-            echo "🧹 Clearing caches..."
-            php artisan cache:clear
-            php artisan config:clear
-            php artisan route:clear
-            php artisan view:clear
-            
-            echo ""
-            echo "⚡ Optimizing..."
-            php artisan config:cache
-            php artisan route:cache
-            php artisan view:cache
-            php artisan event:cache
-            
-            echo ""
-            echo "🔄 Livewire setup..."
-            php artisan livewire:configure
-            
-            echo ""
-            echo "📁 Setting permissions..."
-            chmod -R 755 storage bootstrap/cache
-            chmod -R 775 storage/logs storage/framework storage/app
-            
-            echo ""
-            echo "🔗 Linking storage..."
-            php artisan storage:link
-            
-            echo ""
-            echo "🧪 Final optimization..."
-            php artisan optimize
-            
-            echo ""
-            echo "======================================"
-            echo "✅ Deployment completed successfully!"
-            echo "======================================"
-          ENDSSH
 
-      - name: 🏥 Health Check
-        if: success()
-        run: |
-          echo "Checking application health..."
-          sleep 5
-          RESPONSE=$(curl -s -o /dev/null -w "%{http_code}" https://asiri.sesha.website)
-          if [ $RESPONSE -eq 200 ]; then
-            echo "✅ Application is healthy (HTTP $RESPONSE)"
-          else
-            echo "⚠️  Application returned HTTP $RESPONSE"
-          fi
+         - name: Deploy to Shared Hosting via FTP
+           uses: SamKirkland/FTP-Deploy-Action@v4.3.4
+           with:
+             server: ${{ secrets.FTP_SERVER }}
+             username: ${{ secrets.FTP_USERNAME }}
+             password: ${{ secrets.FTP_PASSWORD }}
+             port: ${{ secrets.FTP_PORT }}
+             protocol: ${{ secrets.FTP_PROTOCOL }}
+             local-dir: ./
+             server-dir: /asiri.sesha.website/
+             exclude: |
+               **/.git*
+               **/.git*/**
+               **/node_modules/**
+               **/tests/**
+               **/.env
+               **/.env.example
+               **/.editorconfig
+               **/.gitignore
+               **/.gitattributes
+               **/README.md
+               **/phpunit.xml
+               **/.ftp-deploy-exclude
+               **/storage/logs/**
+               **/storage/framework/cache/data/**
+               **/storage/framework/sessions/**
+               **/storage/framework/views/**
 
-      - name: 🧹 Cleanup
-        if: always()
-        run: rm -f ~/.ssh/deploy_key
+         - name: Deployment Success Notification
+           if: success()
+           run: echo "Deployment completed successfully!"
 
-      - name: 🎉 Success
-        if: success()
-        run: |
-          echo "================================"
-          echo "✅ Deployment successful!"
-          echo "================================"
-          echo "Site: https://asiri.sesha.website"
-          echo "Branch: ${{ github.ref_name }}"
-          echo "Commit: ${{ github.sha }}"
+         - name: Deployment Failure Notification
+           if: failure()
+           run: echo "Deployment failed. Please check the logs."
