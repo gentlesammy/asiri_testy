@@ -1,68 +1,141 @@
-name: Deploy to cPanel
+name: Deploy Laravel 12 to cPanel
 
 on:
   push:
     branches:
       - main
+  workflow_dispatch:
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
     
     steps:
-        
-      - name: Checkout code
+      - name: 📥 Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup PHP
-        uses: shivammathur/setup-php@v2
-        with:
-                php-version: '8.3'  # Match your shared hosting PHP version
-                extensions: mbstring, bcmath, xml, curl, zip
-                tools: composer:v2
-
-      -  name: Install dependencies
-         run: composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
-
-      - name: Setup SSH
+      - name: 🔐 Setup SSH
         env:
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
         run: |
-          # Create .ssh directory
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
-          
-          # Save private key
           echo "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          
-          # Add server to known hosts
           ssh-keyscan -p ${{ secrets.SSH_PORT }} -H ${{ secrets.SSH_HOST }} >> ~/.ssh/known_hosts 2>/dev/null
           chmod 644 ~/.ssh/known_hosts
 
-      - name: Test SSH Connection
+      - name: 🧪 Test SSH Connection
         run: |
-          ssh -i ~/.ssh/deploy_key -p ${{ secrets.SSH_PORT }} -o StrictHostKeyChecking=no ${{ secrets.SSH_USERNAME }}@${{ secrets.SSH_HOST }} "echo 'SSH Connection successful!'"
+          ssh -i ~/.ssh/deploy_key \
+              -p ${{ secrets.SSH_PORT }} \
+              -o StrictHostKeyChecking=no \
+              ${{ secrets.SSH_USERNAME }}@${{ secrets.SSH_HOST }} \
+              "echo '✅ SSH Connection successful!' && ls -la ~/asiri.example.com"
 
-      - name: Deploy to cPanel
+      - name: 🚀 Deploy Application
         run: |
-          ssh -i ~/.ssh/deploy_key -p ${{ secrets.SSH_PORT }} -o StrictHostKeyChecking=no -T ${{ secrets.SSH_USERNAME }}@${{ secrets.SSH_HOST }} << 'ENDSSH'
+          ssh -i ~/.ssh/deploy_key \
+              -p ${{ secrets.SSH_PORT }} \
+              -o StrictHostKeyChecking=no \
+              -T ${{ secrets.SSH_USERNAME }}@${{ secrets.SSH_HOST }} << 'ENDSSH'
             set -e
-            cd ${{ secrets.DEPLOYMENT_PATH }}
             
-            echo "📦 Pulling latest code..."
+            # Use relative path from home directory
+            cd ~/asiri.example.com
+            
+            echo "======================================"
+            echo "🚀 Starting Laravel 12 Deployment"
+            echo "======================================"
+            echo "Current directory: $(pwd)"
+            echo ""
+            
+            echo "📦 Pulling latest code from GitHub..."
             git pull origin main
             
-            echo "🔧 Running deployment script..."
-            bash deploy.sh
+            echo ""
+            echo "🔧 Installing/Updating Composer dependencies..."
+            composer install --no-dev --optimize-autoloader --no-interaction --prefer-dist
             
-            echo "✅ Deployment completed!"
+            echo ""
+            echo "📝 Installing/Updating NPM dependencies..."
+            npm install --production
+            
+            echo ""
+            echo "🎨 Building Livewire & Vite assets..."
+            npm run build
+            
+            echo ""
+            echo "🗄️  Running database migrations..."
+            php artisan migrate --force
+            
+            echo ""
+            echo "🧹 Clearing all caches..."
+            php artisan cache:clear
+            php artisan config:clear
+            php artisan route:clear
+            php artisan view:clear
+            
+            echo ""
+            echo "⚡ Optimizing application..."
+            php artisan config:cache
+            php artisan route:cache
+            php artisan view:cache
+            php artisan event:cache
+            
+            echo ""
+            echo "🔄 Clearing Livewire temporary files..."
+            php artisan livewire:configure
+            
+            echo ""
+            echo "📁 Setting correct permissions..."
+            chmod -R 755 storage bootstrap/cache
+            chmod -R 775 storage/logs storage/framework storage/app
+            
+            echo ""
+            echo "🔗 Linking storage..."
+            php artisan storage:link
+            
+            echo ""
+            echo "🧪 Running optimizations..."
+            php artisan optimize
+            
+            echo ""
+            echo "======================================"
+            echo "✅ Deployment completed successfully!"
+            echo "======================================"
           ENDSSH
 
-      - name: Cleanup
+      - name: 🏥 Health Check
+        if: success()
+        run: |
+          echo "Checking application health..."
+          sleep 5
+          RESPONSE=$(curl -s -o /dev/null -w "%{http_code}" https://asiri.sesha.website)
+          if [ $RESPONSE -eq 200 ]; then
+            echo "✅ Application is responding correctly (HTTP $RESPONSE)"
+          else
+            echo "⚠️  Application returned HTTP $RESPONSE"
+          fi
+
+      - name: 🧹 Cleanup
         if: always()
         run: rm -f ~/.ssh/deploy_key
 
-      - name: Deployment notification
+      - name: 🎉 Deployment Success
         if: success()
-        run: echo "🎉 Deployment successful!"
+        run: |
+          echo "================================"
+          echo "✅ Deployment completed successfully!"
+          echo "================================"
+          echo "Subdomain: asiri.example.com"
+          echo "Branch: ${{ github.ref_name }}"
+          echo "Commit: ${{ github.sha }}"
+
+      - name: ❌ Deployment Failed
+        if: failure()
+        run: |
+          echo "================================"
+          echo "❌ Deployment failed!"
+          echo "================================"
+          echo "Please check the logs above for errors."
