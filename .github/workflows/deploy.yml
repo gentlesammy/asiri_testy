@@ -3,7 +3,7 @@ name: Deploy to Shared Hosting via FTP
 on:
    push:
        branches:
-         - ftp_master, main  # or master, depending on your default branch
+         - main  # branches targetted
 jobs:
      deploy:
        name: Deploy to Shared Hosting
