@@ -31,7 +31,7 @@ jobs:
               -p ${{ secrets.SSH_PORT }} \
               -o StrictHostKeyChecking=no \
               ${{ secrets.SSH_USERNAME }}@${{ secrets.SSH_HOST }} \
-              "echo '✅ SSH Connection successful!' && ls -la ~/asiri.example.com"
+              "echo '✅ SSH Connection successful!' && ls -la ~/asiri.sesha.website"
 
       - name: 🚀 Deploy Application
         run: |
@@ -40,25 +40,22 @@ jobs:
               -o StrictHostKeyChecking=no \
               -T ${{ secrets.SSH_USERNAME }}@${{ secrets.SSH_HOST }} << 'ENDSSH'
             set -e
-            
-            # Use relative path from home directory
-            cd ~/asiri.example.com
+            cd ~/asiri.sesha.website
             
             echo "======================================"
             echo "🚀 Starting Laravel 12 Deployment"
             echo "======================================"
-            echo "Current directory: $(pwd)"
             echo ""
             
-            echo "📦 Pulling latest code from GitHub..."
+            echo "📦 Pulling latest code..."
             git pull origin main
             
             echo ""
-            echo "🔧 Installing/Updating Composer dependencies..."
+            echo "🔧 Installing Composer dependencies..."
             composer install --no-dev --optimize-autoloader --no-interaction --prefer-dist
             
             echo ""
-            echo "📝 Installing/Updating NPM dependencies..."
+            echo "📝 Installing NPM dependencies..."
             npm install --production
             
             echo ""
@@ -66,29 +63,29 @@ jobs:
             npm run build
             
             echo ""
-            echo "🗄️  Running database migrations..."
+            echo "🗄️  Running migrations..."
             php artisan migrate --force
             
             echo ""
-            echo "🧹 Clearing all caches..."
+            echo "🧹 Clearing caches..."
             php artisan cache:clear
             php artisan config:clear
             php artisan route:clear
             php artisan view:clear
             
             echo ""
-            echo "⚡ Optimizing application..."
+            echo "⚡ Optimizing..."
             php artisan config:cache
             php artisan route:cache
             php artisan view:cache
             php artisan event:cache
             
             echo ""
-            echo "🔄 Clearing Livewire temporary files..."
+            echo "🔄 Livewire setup..."
             php artisan livewire:configure
             
             echo ""
-            echo "📁 Setting correct permissions..."
+            echo "📁 Setting permissions..."
             chmod -R 755 storage bootstrap/cache
             chmod -R 775 storage/logs storage/framework storage/app
             
@@ -97,7 +94,7 @@ jobs:
             php artisan storage:link
             
             echo ""
-            echo "🧪 Running optimizations..."
+            echo "🧪 Final optimization..."
             php artisan optimize
             
             echo ""
@@ -113,7 +110,7 @@ jobs:
           sleep 5
           RESPONSE=$(curl -s -o /dev/null -w "%{http_code}" https://asiri.sesha.website)
           if [ $RESPONSE -eq 200 ]; then
-            echo "✅ Application is responding correctly (HTTP $RESPONSE)"
+            echo "✅ Application is healthy (HTTP $RESPONSE)"
           else
             echo "⚠️  Application returned HTTP $RESPONSE"
           fi
@@ -122,20 +119,12 @@ jobs:
         if: always()
         run: rm -f ~/.ssh/deploy_key
 
-      - name: 🎉 Deployment Success
+      - name: 🎉 Success
         if: success()
         run: |
           echo "================================"
-          echo "✅ Deployment completed successfully!"
+          echo "✅ Deployment successful!"
           echo "================================"
-          echo "Subdomain: asiri.example.com"
+          echo "Site: https://asiri.sesha.website"
           echo "Branch: ${{ github.ref_name }}"
           echo "Commit: ${{ github.sha }}"
-
-      - name: ❌ Deployment Failed
-        if: failure()
-        run: |
-          echo "================================"
-          echo "❌ Deployment failed!"
-          echo "================================"
-          echo "Please check the logs above for errors."
