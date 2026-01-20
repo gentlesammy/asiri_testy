@@ -41,10 +41,10 @@
         <div class="row justify-content-center py-5">
             <div class="col-lg-10 py-5">
                 <span class="badge bg-secondary text-accent mb-3 rounded-pill px-3 py-2 border border-secondary">
-                    <i class="ph-bold ph-star me-1"></i> New: Anonymous Polls & Rooms
+                    <i class="ph-bold ph-star me-1"></i> New: Testing Testing
                 </span>
                 <h1 class="hero-title display-3 fw-bold mb-4">
-                    Express Yourself,<br>
+                    Show yourself,<br>
                     <span class="glow-text text-primary">Anonymously.</span>
                 </h1>
                 <p class="hero-subtitle lead text-white-50 mb-5 mx-auto" style="max-width: 700px;">
